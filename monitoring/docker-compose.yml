@@ -1,0 +1,228 @@
+# Team 24 monitoring stack. Start with: bash monitoring/setup.sh
+# (creates monitoring/.env on first run, then `docker compose up -d --build`).
+#
+# Every published port is bound to 127.0.0.1: the VM is on the public
+# internet. Open Grafana from a laptop with `ssh -L 3000:localhost:3000`.
+# Exception (opt-in): GRAFANA_BIND=0.0.0.0 in monitoring/.env publishes Grafana
+# (login required, anonymous and sign-up off) at http://<vm>:3000 for the mentor,
+# who reaches it from the CMU network or the CMU VPN.
+#
+# Networking: the exporter shares the tunnel container's network namespace
+# (network_mode: service:kafka-tunnel). The broker advertises localhost:9092,
+# so a client must find the tunnel on its *own* localhost; sharing the
+# namespace gives that without host networking, so the stack neither takes
+# the host's 127.0.0.1:9092 (teammates' scripts/ssh_tunnel.sh keeps working)
+# nor exposes the exporter beyond the compose network + 127.0.0.1:9108.
+#
+# Catch: when the tunnel container restarts (OOM, `docker restart`, daemon
+# restart) it gets a NEW namespace and the exporter is left in the old one
+# with only `lo`. The exporter detects that (and sustained broker loss),
+# exits 3, and `restart: unless-stopped` starts it again inside the tunnel's
+# current namespace (verified: monitoring/README.md, "Failure modes").
+
+# Config changes: prometheus.yml, alerts.yml and blackbox.yml are bind-mounted
+# as single files, and `git pull` replaces a file with a new inode, so a
+# running container keeps showing the OLD content. Compose only recreates a
+# container when its own configuration changed, so setup.sh puts a hash of
+# each service's config files into the label team24.config_hash (the
+# CONFIG_HASH_* variables below): edit a file, rerun setup.sh, and exactly
+# the services whose files changed are recreated. Running `docker compose up`
+# by hand leaves the hashes "unset" and recreates those services once.
+
+name: team24-monitoring
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  kafka-tunnel:
+    build:
+      context: ..
+      dockerfile: monitoring/tunnel/Dockerfile
+      args:
+        TUNNEL_UID: ${TUNNEL_UID:-1002}
+        TUNNEL_GID: ${TUNNEL_GID:-1002}
+    image: team24/mon-kafka-tunnel:local
+    container_name: team24-mon-kafka-tunnel
+    restart: unless-stopped
+    environment:
+      TUNNEL_KEY_PATH: /run/secrets/kafka-tunnel-key
+    volumes:
+      - ${KAFKA_TUNNEL_KEY:?set KAFKA_TUNNEL_KEY in monitoring/.env}:/run/secrets/kafka-tunnel-key:ro
+    ports:
+      - "127.0.0.1:9108:9108"   # kafka-exporter (shares this network namespace)
+    networks: [monitoring]
+    mem_limit: 64m
+    logging: *logging
+
+  kafka-exporter:
+    build:
+      context: ..
+      dockerfile: monitoring/kafka_exporter/Dockerfile
+    image: team24/mon-kafka-exporter:local
+    container_name: team24-mon-kafka-exporter
+    restart: unless-stopped
+    network_mode: service:kafka-tunnel
+    depends_on:
+      kafka-tunnel:
+        condition: service_started
+    environment:
+      KAFKA_BOOTSTRAP: localhost:9092
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-movielog24}
+      KAFKA_GROUP_ID: ${KAFKA_GROUP_ID:-team24-monitor}
+      EXPORTER_ADDR: 0.0.0.0   # inside the tunnel's namespace; published on 127.0.0.1 only
+      EXPORTER_PORT: "9108"
+      POISON_RETRIES: "5"                 # then skip an undecodable batch (counted)
+      EXPORTER_EXIT_AFTER_SECONDS: "300"  # exit 3 (-> restart) after 5 min without broker
+      HEALTH_MAX_STALL_SECONDS: "300"     # healthcheck: unhealthy after 5 min without progress
+      MAX_FUTURE_SECONDS: "600"           # ignore event times > 10 min ahead of the clock
+      MOVIES_PATH: /data/movies.jsonl     # licence costs + genres (mounted below)
+      DRIFT_STATE_PATH: /state/drift_reference.json   # frozen drift reference (volume below)
+      DRIFT_BASELINE_SECONDS: "21600"     # 6 h of event time, then the reference is frozen
+      DRIFT_THRESHOLD: "0.2"              # W5 total-variation threshold
+    volumes:
+      # Movie metadata for the licence-cost and genre-drift metrics. Host path
+      # via MOVIES_JSONL (setup.sh falls back to an empty file if it is
+      # missing: every play is then reported as unpriced). Read-only.
+      - ${MOVIES_JSONL:-/path/to/data/raw/movies.jsonl}:/data/movies.jsonl:ro
+      - exporter-state:/state
+    # Overrides the image's /metrics-only check (that Dockerfile is not ours to
+    # edit): also fails when the consumer made no progress for 5 min or the
+    # broker port is unreachable from this namespace.
+    healthcheck:
+      test: ["CMD", "python", "-m", "monitoring.kafka_exporter.exporter", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+    mem_limit: 384m   # was 256m: per-user attribution / pending-request state (~60 MB worst case)
+    logging: *logging
+
+  blackbox:
+    image: prom/blackbox-exporter:v0.27.0
+    container_name: team24-mon-blackbox
+    restart: unless-stopped
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    labels:
+      team24.config_hash: ${CONFIG_HASH_BLACKBOX:-unset}   # see "Config changes" above
+    volumes:
+      - ./blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9115:9115"
+    networks: [monitoring]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9115/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 64m
+    logging: *logging
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: team24-mon-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --web.enable-lifecycle
+    labels:
+      team24.config_hash: ${CONFIG_HASH_PROMETHEUS:-unset}
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks: [monitoring]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 512m
+    logging: *logging
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: team24-mon-alertmanager
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
+    labels:
+      team24.config_hash: ${CONFIG_HASH_ALERTMANAGER:-unset}
+    environment:
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      SMTP_SMARTHOST: ${SMTP_SMARTHOST:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_REQUIRE_TLS: ${SMTP_REQUIRE_TLS:-true}
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager
+    ports:
+      - "127.0.0.1:9093:9093"
+    networks: [monitoring]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 64m
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    container_name: team24-mon-grafana
+    restart: unless-stopped
+    labels:
+      team24.config_hash: ${CONFIG_HASH_GRAFANA:-unset}
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run monitoring/setup.sh to create monitoring/.env}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/team24-recommendation.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "${GRAFANA_BIND:-127.0.0.1}:3000:3000"
+    networks: [monitoring]
+    depends_on: [prometheus]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 256m
+    logging: *logging
+
+networks:
+  monitoring:
+    name: team24-monitoring
+
+volumes:
+  prometheus-data:
+    name: team24-mon-prometheus-data
+  grafana-data:
+    name: team24-mon-grafana-data
+  alertmanager-data:
+    name: team24-mon-alertmanager-data
+  exporter-state:
+    name: team24-mon-exporter-state

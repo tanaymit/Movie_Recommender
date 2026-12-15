@@ -1,0 +1,41 @@
+# Test and coverage configuration for the Team 24 recommender.
+#
+# Python >= 3.12 is required: requirements.txt pins numpy==2.5.3, which
+# publishes no wheels for 3.11. Model C TRAINING is the exception and needs
+# its own 3.11 environment (see the recipe in requirements.txt); its tests
+# skip anywhere lightfm is absent.
+#
+#   python3 -m pytest                      # fast, no coverage (~50 s)
+#   python3 -m pytest --cov                # coverage over the four packages
+#
+# --cov is deliberately NOT in addopts: it makes a single-file run report
+# misleadingly low coverage for everything it did not exercise, and branch
+# coverage costs ~7x the runtime. CI passes --cov explicitly.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Lets the suite run from any directory, which replaces the sys.path.insert
+# that tests/conftest.py used to need.
+pythonpath = ["."]
+addopts = "-ra --strict-markers --strict-config"
+filterwarnings = ["error::DeprecationWarning:pipeline.*", "error::DeprecationWarning:serving.*"]
+
+[tool.coverage.run]
+# `pytest --cov` with no argument measures exactly these.
+source = ["pipeline", "serving", "models", "evaluation"]
+# Branch coverage, not just statements: the risk in this code is in the
+# error-handling branches (bad Kafka lines, API timeouts, missing artifacts),
+# and statement coverage alone counts a half-taken `if` as covered.
+branch = true
+# scripts/ is intentionally unmeasured: it is one-off experiment drivers plus
+# thin CLI wrappers around pipeline/. See docs/m2/testing.md.
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = [
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+    "@(abc\\.)?abstractmethod",
+]

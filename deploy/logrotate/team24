@@ -1,0 +1,33 @@
+# logrotate rules for Team 24 serving logs. Not installed; see
+# docs/m2/serving_operations.md. Paths are placeholders: replace
+# /path/to/repo with the real directory.
+#
+# Runs without root from the user's crontab with its own state file:
+#   0 3 * * * /usr/sbin/logrotate -s $HOME/.local/state/team24-logrotate.state /path/to/repo/deploy/logrotate/team24
+#
+# Container logs, including the nginx edge's access log (it logs to stdout),
+# are rotated by Docker itself (max-size/max-file in docker-compose.yml and
+# deploy_docker.sh), so nothing here covers them.
+
+# tmux path: `serving/app.py ... | tee -a logs/serving.log` keeps the file
+# open, so copy then truncate instead of moving it.
+/path/to/repo/logs/serving.log {
+    daily
+    rotate 7
+    maxsize 200M
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
+
+# The watchdog log (deploy/install_watchdog.sh) only grows when it acts.
+/path/to/repo/logs/watchdog.log {
+    weekly
+    rotate 4
+    compress
+    missingok
+    notifempty
+    copytruncate
+}

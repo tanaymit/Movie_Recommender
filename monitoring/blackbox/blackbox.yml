@@ -1,0 +1,22 @@
+# Our own probe of the recommender, independent of the graders and of /metrics.
+modules:
+  http_recommend:
+    prober: http
+    timeout: 3s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      preferred_ip_protocol: ip4
+      # An empty 200 is not a recommendation.
+      fail_if_body_not_matches_regexp: ['[A-Za-z0-9]']
+
+  # /health reports "degraded" (HTTP 200) when the candidate model or a
+  # cold-start artifact failed to load; only "status": "ok" passes.
+  http_health:
+    prober: http
+    timeout: 3s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      preferred_ip_protocol: ip4
+      fail_if_body_not_matches_regexp: ['"status": *"ok"']

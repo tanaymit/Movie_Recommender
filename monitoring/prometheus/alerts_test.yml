@@ -1,0 +1,580 @@
+# promtool unit tests for alerts.yml (one or more per rule). Run: monitoring/test_rules.sh
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  # Healthy traffic: nothing fires.
+  - interval: 15s
+    input_series:
+      - series: 'team24_kafka_recommendation_requests_total{status="200"}'
+        values: '0+100x80'
+      - series: 'team24_kafka_recommendation_requests_total{status="0"}'
+        values: '0+1x80'
+      - series: 'team24_kafka_events_total{type="recommendation"}'
+        values: '0+101x80'
+      - series: 'team24_kafka_events_total{type="watch"}'
+        values: '0+1000x80'
+      - series: 'up{job="kafka-exporter"}'
+        values: '1x80'
+      - series: 'probe_success{job="blackbox-recommender"}'
+        values: '1x80'
+      - series: 'team24_kafka_personalization_ratio'
+        values: '0.6x80'
+      - series: 'team24_kafka_recommendation_latency_ms_bucket{le="100"}'
+        values: '0+95x80'
+      - series: 'team24_kafka_recommendation_latency_ms_bucket{le="400"}'
+        values: '0+100x80'
+      - series: 'team24_kafka_recommendation_latency_ms_bucket{le="+Inf"}'
+        values: '0+100x80'
+      - series: 'team24_kafka_exporter_last_progress_timestamp_seconds'
+        values: '0+15x80'          # = time(): progress on every scrape
+      - series: 'team24_kafka_consumer_lag_messages'
+        values: '1500 300 1800 0 900x76'
+      - series: 'team24_kafka_poison_batches_total{partition="0"}'
+        values: '0x80'
+      - series: 'team24_kafka_events_total{type="malformed"}'
+        values: '0+1x80'           # ~0.1% of 1,101/step, like production
+      - series: 'probe_success{job="blackbox-health"}'
+        values: '1x80'
+      - series: 'team24_request_latency_seconds_bucket{le="0.05"}'
+        values: '0+100x80'
+      - series: 'team24_request_latency_seconds_bucket{le="+Inf"}'
+        values: '0+100x80'
+      - series: 'team24_requests_total{route="cold_start"}'
+        values: '0+90x80'
+      - series: 'team24_requests_total{route="cold_start_popular"}'
+        values: '0+10x80'
+    alert_rule_test:
+      - {eval_time: 15m, alertname: ExporterStalled, exp_alerts: []}
+      - {eval_time: 15m, alertname: KafkaPoisonBatchSkipped, exp_alerts: []}
+      - {eval_time: 15m, alertname: KafkaMalformedRatioHigh, exp_alerts: []}
+      - {eval_time: 15m, alertname: ServerLatencyHigh, exp_alerts: []}
+      - {eval_time: 15m, alertname: ModelDegraded, exp_alerts: []}
+      - {eval_time: 19m, alertname: ColdStartPopularityOnly, exp_alerts: []}
+      - {eval_time: 15m, alertname: GraderSuccessRateLow, exp_alerts: []}
+      - {eval_time: 15m, alertname: GraderNoRequests, exp_alerts: []}
+      - {eval_time: 15m, alertname: KafkaExporterStale, exp_alerts: []}
+      - {eval_time: 15m, alertname: RecommenderDown, exp_alerts: []}
+      - {eval_time: 15m, alertname: PersonalizationLow, exp_alerts: []}
+
+  # Service refuses connections: 50% status 0, probe fails.
+  - interval: 15s
+    input_series:
+      - series: 'team24_kafka_recommendation_requests_total{status="200"}'
+        values: '0+10x60'
+      - series: 'team24_kafka_recommendation_requests_total{status="0"}'
+        values: '0+10x60'
+      - series: 'probe_success{job="blackbox-recommender"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GraderSuccessRateLow
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Grader success rate 50% (< 95%) over 5m"
+              description: "Share of status-200 recommendation requests in Kafka dropped below 95%. Check the errors-by-reason panel and `docker ps` / `docker logs team24-rec-8082`."
+      - eval_time: 3m
+        alertname: RecommenderDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: blackbox-recommender}
+            exp_annotations:
+              summary: "Our probe of /recommend has failed for 2m"
+              description: "GET http://<vm>:8082/recommend/120934 failed from the monitoring stack. Check `docker ps` and the watchdog."
+      - eval_time: 1m
+        alertname: RecommenderDown
+        exp_alerts: []
+
+  # Only failures ever logged: no "200" series exists, ratio must still be 0.
+  - interval: 15s
+    input_series:
+      - series: 'team24_kafka_recommendation_requests_total{status="0"}'
+        values: '0+10x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GraderSuccessRateLow
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Grader success rate 0% (< 95%) over 5m"
+              description: "Share of status-200 recommendation requests in Kafka dropped below 95%. Check the errors-by-reason panel and `docker ps` / `docker logs team24-rec-8082`."
+
+  # Graders stopped calling us, but watches keep flowing.
+  - interval: 1m
+    input_series:
+      - series: 'team24_kafka_events_total{type="recommendation"}'
+        values: '0+50x10 500x20'
+      - series: 'team24_kafka_events_total{type="watch"}'
+        values: '0+1000x30'
+      - series: 'up{job="kafka-exporter"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: GraderNoRequests
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: GraderNoRequests
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "No recommendation requests in Kafka for 5m while other events still arrive"
+              description: "Graders may have stopped routing to us (e.g. service unreachable or deregistered)."
+      - eval_time: 20m
+        alertname: KafkaExporterStale
+        exp_alerts: []
+
+  # Tunnel dropped: exporter is up but no events for 10m.
+  - interval: 1m
+    input_series:
+      - series: 'team24_kafka_events_total{type="watch"}'
+        values: '0+1000x5 5000x30'
+      - series: 'up{job="kafka-exporter"}'
+        values: '1x35'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: KafkaExporterStale
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: KafkaExporterStale
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Kafka exporter down or no Kafka events for 10m"
+              description: "The grader-side view is blind. Causes: the SSH tunnel (`docker logs team24-mon-kafka-tunnel`), the exporter (`docker logs team24-mon-kafka-exporter`), or a record batch it cannot decode (new compression codec / poison batch: see team24_kafka_poll_errors_total and team24_kafka_poison_batches_total)."
+
+  # Exporter target down.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kafka-exporter"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KafkaExporterStale
+        exp_alerts:
+          - exp_labels: {severity: warning, job: kafka-exporter}
+            exp_annotations:
+              summary: "Kafka exporter down or no Kafka events for 10m"
+              description: "The grader-side view is blind. Causes: the SSH tunnel (`docker logs team24-mon-kafka-tunnel`), the exporter (`docker logs team24-mon-kafka-exporter`), or a record batch it cannot decode (new compression codec / poison batch: see team24_kafka_poll_errors_total and team24_kafka_poison_batches_total)."
+
+  # Everyone gets the same list.
+  - interval: 1m
+    input_series:
+      - series: 'team24_kafka_personalization_ratio'
+        values: '0.05x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PersonalizationLow
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PersonalizationLow
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Personalization ratio 0.05 (< 0.10, or NaN = no successful recommendations to measure) for 15m"
+              description: "Most users get the same list (model fell back to popularity or failed to load), or no status-200 recommendations were seen at all (see GraderSuccessRateLow / GraderNoRequests)."
+
+  # Dead man's switch fires from the first evaluation, forever.
+  - interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels: {severity: none}
+            exp_annotations:
+              summary: "Alerting pipeline heartbeat (always firing)"
+              description: "If the external heartbeat stops receiving this, Prometheus or Alertmanager on the team VM is down."
+
+  # Exporter wedged (e.g. poison batch, dead namespace): progress timestamp frozen
+  # while the target is up and events_total still moves.
+  - interval: 1m
+    input_series:
+      - series: 'team24_kafka_exporter_last_progress_timestamp_seconds'
+        values: '0x30'
+      - series: 'team24_kafka_events_total{type="recommendation"}'
+        values: '0+1x30'
+      - series: 'up{job="kafka-exporter"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ExporterStalled
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ExporterStalled
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: &stalled
+              summary: "Kafka exporter not keeping up (no progress for 5m or lag growing past 20k)"
+              description: "Grader-side alerts are unreliable until this clears. See the exporter row of the dashboard (lag, poll errors, poison batches) and `docker logs team24-mon-kafka-exporter` for poll errors or rebalances; its healthcheck turns unhealthy at the same point."
+      - eval_time: 12m
+        alertname: KafkaExporterStale
+        exp_alerts: []
+
+  # Livelock: records keep arriving (progress moves) but lag keeps growing.
+  - interval: 1m
+    input_series:
+      - series: 'team24_kafka_exporter_last_progress_timestamp_seconds'
+        values: '0+60x40'
+      - series: 'team24_kafka_consumer_lag_messages{instance="kafka-tunnel:9108", job="kafka-exporter"}'
+        values: '0+5000x40'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ExporterStalled
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ExporterStalled
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: "kafka-tunnel:9108", job: kafka-exporter}
+            exp_annotations: *stalled
+
+  # High but shrinking/flat lag (catching up after a restart): no alert.
+  - interval: 1m
+    input_series:
+      - series: 'team24_kafka_exporter_last_progress_timestamp_seconds'
+        values: '0+60x40'
+      - series: 'team24_kafka_consumer_lag_messages'
+        values: '200000-5000x40'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: ExporterStalled, exp_alerts: []}
+
+  # One undecodable batch skipped: warn for 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'team24_kafka_poison_batches_total{partition="0"}'
+        values: '0x5 1x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KafkaPoisonBatchSkipped
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KafkaPoisonBatchSkipped
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Kafka exporter skipped 1 undecodable record batch(es) in 15m"
+              description: "Batches it could not decode (unsupported codec or corrupt data) were skipped after retries; team24_kafka_skipped_messages_total says how many messages are missing from the grader view. If this repeats, the topic's codec probably changed: check the exporter's codec libraries."
+      - eval_time: 35m
+        alertname: KafkaPoisonBatchSkipped
+        exp_alerts: []
+
+  # Skip right after an exporter restart: the series appears already at 1.
+  - interval: 1m
+    input_series:
+      - series: 'team24_kafka_poison_batches_total{partition="0"}'
+        values: '_x10 1x40'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KafkaPoisonBatchSkipped
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Kafka exporter skipped 1 undecodable record batch(es) in 15m"
+              description: "Batches it could not decode (unsupported codec or corrupt data) were skipped after retries; team24_kafka_skipped_messages_total says how many messages are missing from the grader view. If this repeats, the topic's codec probably changed: check the exporter's codec libraries."
+      - eval_time: 30m
+        alertname: KafkaPoisonBatchSkipped
+        exp_alerts: []
+
+  # Format drift: 1 in 11 messages malformed.
+  - interval: 1m
+    input_series:
+      - series: 'team24_kafka_events_total{type="malformed"}'
+        values: '0+10x40'
+      - series: 'team24_kafka_events_total{type="watch"}'
+        values: '0+100x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KafkaMalformedRatioHigh
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: KafkaMalformedRatioHigh
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "9.091% of Kafka messages malformed over 15m (> 5%; normal ~0.05%)"
+              description: "The log format may have drifted (grader-side counts undercount), or someone is injecting junk. Reasons in team24_kafka_malformed_total; a sample line is logged once a minute by the exporter."
+
+  # Our own p95 ~395 ms: page.
+  - interval: 1m
+    input_series:
+      - series: 'team24_request_latency_seconds_bucket{route="known", le="0.3"}'
+        values: '0x30'
+      - series: 'team24_request_latency_seconds_bucket{route="known", le="0.4"}'
+        values: '0+100x30'
+      - series: 'team24_request_latency_seconds_bucket{route="known", le="+Inf"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ServerLatencyHigh
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ServerLatencyHigh
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Server-side p95 latency 395ms (> 300 ms) over 5m"
+              description: "Our service itself is slow (team24_request_latency_seconds from /metrics). Check the profile-fetch panel (User API timeouts), CPU/memory of team24-rec-8082 and recent deploys."
+
+  # /health says "degraded".
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox-health"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ModelDegraded
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ModelDegraded
+        exp_alerts:
+          - exp_labels: {severity: critical, job: blackbox-health}
+            exp_annotations:
+              summary: "/health has not reported \"status\": \"ok\" for 5m"
+              description: "The service is up but degraded: the model or a cold-start artifact failed to load, so it serves a fallback. `curl -s localhost:8082/health` shows the error; redeploy or roll back."
+
+  # No status-200 in the window: the ratio is NaN, which must still alert.
+  - interval: 1m
+    input_series:
+      - series: 'team24_kafka_personalization_ratio'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PersonalizationLow
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PersonalizationLow
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Personalization ratio NaN (< 0.10, or NaN = no successful recommendations to measure) for 15m"
+              description: "Most users get the same list (model fell back to popularity or failed to load), or no status-200 recommendations were seen at all (see GraderSuccessRateLow / GraderNoRequests)."
+
+  # User API down: 60% of cold-start users get the popularity list.
+  - interval: 1m
+    input_series:
+      - series: 'team24_requests_total{route="cold_start"}'
+        values: '0+40x40'
+      - series: 'team24_requests_total{route="cold_start_popular"}'
+        values: '0+60x40'
+      - series: 'team24_requests_total{route="known"}'
+        values: '0+500x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ColdStartPopularityOnly
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ColdStartPopularityOnly
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "60% of cold-start requests got the plain popularity list (> 50%) for 15m"
+              description: "Normally ~10%. The User API is probably failing or slow (see the profile-fetch panel), so new users get no personalization."
+
+  # User API rate-limiting us: 40% of profile fetches fail (ColdStartPopularityOnly stays quiet).
+  - interval: 1m
+    input_series:
+      - series: 'team24_profile_fetch_total{outcome="error"}'
+        values: '0+40x40'
+      - series: 'team24_profile_fetch_total{outcome="ok"}'
+        values: '0+60x40'
+      - series: 'team24_profile_fetch_total{outcome="not_found"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ProfileAPIRateLimited
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ProfileAPIRateLimited
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "40% of User API profile fetches failed (> 20%) for 10m"
+              description: "Usually HTTP 429 (see the 'Profile API errors' log line): we exceed the course API rate limit and affected cold-start users get the popularity list. ColdStartPopularityOnly only fires above 50%, so this catches it earlier."
+
+  # Healthy API: 5% errors stay below the threshold.
+  - interval: 1m
+    input_series:
+      - series: 'team24_profile_fetch_total{outcome="error"}'
+        values: '0+5x40'
+      - series: 'team24_profile_fetch_total{outcome="ok"}'
+        values: '0+95x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ProfileAPIRateLimited
+        exp_alerts: []
+
+  # Profile DB replaced daily: no alert. Stale for > 36h (+30m): warning.
+  - interval: 1m
+    input_series:
+      - series: 'team24_profile_db_rows'
+        values: '1000x3500'
+      # mtime = 0 until 20h, refreshed then (72000 s), never again.
+      - series: 'team24_profile_db_mtime_seconds'
+        values: '0x1199 72000x2300'
+    alert_rule_test:
+      - eval_time: 30h
+        alertname: ProfileDBStale
+        exp_alerts: []
+      - eval_time: 56h
+        alertname: ProfileDBStale
+        exp_alerts: []
+      - eval_time: 57h
+        alertname: ProfileDBStale
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "The cold-start profile DB was last replaced 1d 13h 0m 0s ago (> 36h)"
+              description: "The daily refresh (scripts/refresh_profiles.sh, cron 09:30 UTC) did not replace profiles.sqlite, so newer users fall back to the rate-limited User API. Check `tail -n 3 <profiles dir>/refresh.log` and logs/profile_refresh.log; run `bash scripts/refresh_profiles.sh`."
+
+  # Deployments without a profile DB export rows = 0 and mtime = 0: silent.
+  - interval: 1m
+    input_series:
+      - series: 'team24_profile_db_rows'
+        values: '0x3500'
+      - series: 'team24_profile_db_mtime_seconds'
+        values: '0x3500'
+    alert_rule_test:
+      - eval_time: 57h
+        alertname: ProfileDBStale
+        exp_alerts: []
+
+  # App container dead behind the edge: /recommend still probes OK (edge
+  # fallback), only the app's /metrics scrape fails.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="recommender", instance="host.docker.internal:8082", service="recommender"}'
+        values: '1x8 0x40'
+      - series: 'probe_success{job="blackbox-recommender"}'
+        values: '1x48'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: AppDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: AppDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: recommender, instance: "host.docker.internal:8082", service: recommender}
+            exp_annotations:
+              summary: "The recommender app behind the edge is not answering"
+              description: "Prometheus cannot scrape the app's /metrics through the edge. Graders still get 200 from the edge, but only the popularity fallback (not personalized). Check `docker ps` for team24-rec-8082, `docker logs team24-edge-8082 | grep fb=1`, and the watchdog."
+      - eval_time: 5m
+        alertname: RecommenderDown
+        exp_alerts: []
+
+  # --- Online accuracy -----------------------------------------------------
+  # Healthy: 0.66 for 25 h with ordinary noise; and a quiet period (series absent).
+  - interval: 5m
+    input_series:
+      - series: 'team24_online_accuracy{metric="hit_rate_60m"}'
+        values: '0.66 0.64 0.68 0.65 0.67 0.63x300'
+    alert_rule_test:
+      - {eval_time: 25h, alertname: OnlineAccuracyDrop, exp_alerts: []}
+
+  # A real drop: 0.66 for 24 h, then 0.40 (< 0.8 x median 0.66 = 0.53) for 2 h.
+  - interval: 5m
+    input_series:
+      - series: 'team24_online_accuracy{metric="hit_rate_60m"}'
+        values: '0.66x288 0.40x24'
+    alert_rule_test:
+      - {eval_time: 24h20m, alertname: OnlineAccuracyDrop, exp_alerts: []}    # < 30 min yet
+      - eval_time: 25h
+        alertname: OnlineAccuracyDrop
+        exp_alerts:
+          - exp_labels: {severity: warning, metric: hit_rate_60m}
+            exp_annotations:
+              summary: "Online hit rate 40% (< 80% of its 24h median, or < 30%) for 30m"
+              description: "Share of recommendation requests whose user started a recommended movie within 60 minutes fell. Compare with the personalization and drift panels, check the model/version panel for a recent deploy or retrain, and the experiment arms (docs/m3/experimentation.md): a new arm can move it legitimately."
+
+  # Absolute floor: accuracy was never good (median itself is 0.25), still alerts.
+  - interval: 5m
+    input_series:
+      - series: 'team24_online_accuracy{metric="hit_rate_60m"}'
+        values: '0.25x300'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: OnlineAccuracyDrop
+        exp_alerts:
+          - exp_labels: {severity: warning, metric: hit_rate_60m}
+            exp_annotations:
+              summary: "Online hit rate 25% (< 80% of its 24h median, or < 30%) for 30m"
+              description: "Share of recommendation requests whose user started a recommended movie within 60 minutes fell. Compare with the personalization and drift panels, check the model/version panel for a recent deploy or retrain, and the experiment arms (docs/m3/experimentation.md): a new arm can move it legitimately."
+
+  # --- Licence cost ----------------------------------------------------------
+  # Healthy: 6,000 priced plays/h at $0.30 for 30 h.
+  - interval: 5m
+    input_series:
+      - series: 'team24_license_plays_total{priced="true"}'
+        values: '0+500x360'
+      - series: 'team24_license_plays_total{priced="false"}'
+        values: '0+5x360'
+      - series: 'team24_license_cost_usd_total'
+        values: '0+150x360'
+    alert_rule_test:
+      - {eval_time: 30h, alertname: LicenseCostSpike, exp_alerts: []}
+      - {eval_time: 30h, alertname: LicenseCostBlind, exp_alerts: []}
+
+  # Mix shifts to $0.60 plays after 24 h.
+  - interval: 5m
+    input_series:
+      - series: 'team24_license_plays_total{priced="true"}'
+        values: '0+500x400'
+      - series: 'team24_license_cost_usd_total'
+        values: '0+150x288 43200+300x112'
+    alert_rule_test:
+      - {eval_time: 24h50m, alertname: LicenseCostSpike, exp_alerts: []}      # `for: 1h` not served yet
+      - eval_time: 26h30m
+        alertname: LicenseCostSpike
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Licence cost per play $0.600 in the last hour, > 1.5x the 24h average"
+              description: "The mean licence cost of started plays rose by half within an hour. See the cost row (cost per hour, per play, attributed share): did the recommended mix change (deploy, retrain, experiment arm) or did movies.jsonl change? LLM spend is 0 by design (no LLM is called)."
+
+  # A price jump with almost no plays is noise, not a spike.
+  - interval: 5m
+    input_series:
+      - series: 'team24_license_plays_total{priced="true"}'
+        values: '0+2x400'
+      - series: 'team24_license_cost_usd_total'
+        values: '0+0.6x288 172.8+6x112'
+    alert_rule_test:
+      - {eval_time: 28h, alertname: LicenseCostSpike, exp_alerts: []}
+
+  # movies.jsonl missing: every play unpriced.
+  - interval: 5m
+    input_series:
+      - series: 'team24_license_plays_total{priced="true"}'
+        values: '0x60'
+      - series: 'team24_license_plays_total{priced="false"}'
+        values: '0+500x60'
+      - series: 'team24_license_cost_usd_total'
+        values: '0x60'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: LicenseCostBlind, exp_alerts: []}         # for: 30m not yet served
+      - eval_time: 3h
+        alertname: LicenseCostBlind
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "100% of started plays have no licence cost (> 50%) for 30m"
+              description: "The exporter cannot price plays: movies.jsonl is missing, empty or does not cover the catalogue (MOVIES_JSONL in monitoring/.env; docker logs team24-mon-kafka-exporter). Cost panels and LicenseCostSpike are unreliable until fixed."
+
+  # --- Data drift ------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      - series: 'team24_drift_flag{source="kafka", feature="rating"}'
+        values: '0x20 1x15 0x40'          # 15 min flagged: shorter than for: 30m
+      - series: 'team24_drift_flag{source="kafka", feature="watched_genre"}'
+        values: '0x20 1x60'               # flagged for good
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: DataDriftDetected
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: DataDriftDetected
+        exp_alerts:
+          - exp_labels: {severity: warning, source: kafka, feature: watched_genre}
+            exp_annotations:
+              summary: "Kafka feature watched_genre drifted from the reference (total variation >= 0.2) for 30m"
+              description: "The last hour's distribution of watched_genre differs from the frozen reference by more than sampling noise explains. Look at the drift panel and the event mix / rating panels; if the change is real and permanent (new user population, new experiment), re-baseline (monitoring/README.md, \"Re-baseline drift\"); if a model feeds on this feature, consider retraining."

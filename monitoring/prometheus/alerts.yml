@@ -1,0 +1,255 @@
+# Alert rules. Tested with: monitoring/test_rules.sh (promtool test rules).
+# Every rule has a unit test in alerts_test.yml.
+groups:
+  - name: team24-meta
+    rules:
+      # Dead man's switch. Always firing; Alertmanager sends it only to
+      # HEARTBEAT_URL (e.g. healthchecks.io), which alerts us when the pings
+      # stop, i.e. when Prometheus, Alertmanager, the VM or its network is down.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: "Alerting pipeline heartbeat (always firing)"
+          description: "If the external heartbeat stops receiving this, Prometheus or Alertmanager on the team VM is down."
+
+  - name: team24-availability
+    rules:
+      - alert: GraderSuccessRateLow
+        expr: |
+          (sum(rate(team24_kafka_recommendation_requests_total{status="200"}[5m])) or vector(0))
+            / sum(rate(team24_kafka_recommendation_requests_total[5m])) < 0.95
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Grader success rate {{ $value | humanizePercentage }} (< 95%) over 5m"
+          description: "Share of status-200 recommendation requests in Kafka dropped below 95%. Check the errors-by-reason panel and `docker ps` / `docker logs team24-rec-8082`."
+
+      - alert: GraderNoRequests
+        expr: |
+          sum(increase(team24_kafka_events_total{type="recommendation"}[5m])) == 0
+            and sum(increase(team24_kafka_events_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No recommendation requests in Kafka for 5m while other events still arrive"
+          description: "Graders may have stopped routing to us (e.g. service unreachable or deregistered)."
+
+      - alert: KafkaExporterStale
+        expr: |
+          up{job="kafka-exporter"} == 0
+            or sum(increase(team24_kafka_events_total[10m])) == 0
+            or absent(up{job="kafka-exporter"})
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka exporter down or no Kafka events for 10m"
+          description: "The grader-side view is blind. Causes: the SSH tunnel (`docker logs team24-mon-kafka-tunnel`), the exporter (`docker logs team24-mon-kafka-exporter`), or a record batch it cannot decode (new compression codec / poison batch: see team24_kafka_poll_errors_total and team24_kafka_poison_batches_total)."
+
+      # The exporter can look alive (target up, events_total even moving) while
+      # it falls behind: wedged on a batch, livelocked on huge lines, or
+      # rebalancing in a loop. Lag at the live rate (~1,100 msg/s) is < 2,000
+      # when healthy.
+      - alert: ExporterStalled
+        expr: |
+          (time() - team24_kafka_exporter_last_progress_timestamp_seconds > 300)
+            or (team24_kafka_consumer_lag_messages > 20000
+                and delta(team24_kafka_consumer_lag_messages[10m]) > 0)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka exporter not keeping up (no progress for 5m or lag growing past 20k)"
+          description: "Grader-side alerts are unreliable until this clears. See the exporter row of the dashboard (lag, poll errors, poison batches) and `docker logs team24-mon-kafka-exporter` for poll errors or rebalances; its healthcheck turns unhealthy at the same point."
+
+      - alert: KafkaPoisonBatchSkipped
+        # Second branch: a skip right after an exporter (re)start makes the
+        # series' first sample non-zero, which increase() cannot see.
+        expr: |
+          sum(increase(team24_kafka_poison_batches_total[15m])) > 0
+            or sum(team24_kafka_poison_batches_total > 0
+                   unless team24_kafka_poison_batches_total offset 15m) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka exporter skipped {{ $value | printf \"%.0f\" }} undecodable record batch(es) in 15m"
+          description: "Batches it could not decode (unsupported codec or corrupt data) were skipped after retries; team24_kafka_skipped_messages_total says how many messages are missing from the grader view. If this repeats, the topic's codec probably changed: check the exporter's codec libraries."
+
+      - alert: KafkaMalformedRatioHigh
+        expr: |
+          sum(rate(team24_kafka_events_total{type="malformed"}[15m]))
+            / sum(rate(team24_kafka_events_total[15m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of Kafka messages malformed over 15m (> 5%; normal ~0.05%)"
+          description: "The log format may have drifted (grader-side counts undercount), or someone is injecting junk. Reasons in team24_kafka_malformed_total; a sample line is logged once a minute by the exporter."
+
+      # No alert on grader-observed latency (removed 2026-12-02, M4 O6). It includes the
+      # network between the graders and us, which we cannot fix; it fired 71 times in a
+      # week while our server p95 was ~14 ms. Requests that exceed the course limit already
+      # count as failures in the grader success ratio (GraderSuccessRateLow). The latency
+      # panel stays on the dashboard.
+
+      # Our own processing time: this one we can fix, so it pages.
+      - alert: ServerLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(team24_request_latency_seconds_bucket[5m]))) > 0.3
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Server-side p95 latency {{ $value | humanizeDuration }} (> 300 ms) over 5m"
+          description: "Our service itself is slow (team24_request_latency_seconds from /metrics). Check the profile-fetch panel (User API timeouts), CPU/memory of team24-rec-8082 and recent deploys."
+
+      - alert: RecommenderDown
+        expr: probe_success{job="blackbox-recommender"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Our probe of /recommend has failed for 2m"
+          description: "GET http://<vm>:8082/recommend/120934 failed from the monitoring stack. Check `docker ps` and the watchdog."
+
+      # Behind the nginx edge, /recommend answers 200 (the popularity
+      # fallback) even when the app container is dead, so RecommenderDown
+      # stays quiet. The app's own /metrics scrape is what still fails.
+      - alert: AppDown
+        expr: up{job="recommender"} == 0 or absent(up{job="recommender"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The recommender app behind the edge is not answering"
+          description: "Prometheus cannot scrape the app's /metrics through the edge. Graders still get 200 from the edge, but only the popularity fallback (not personalized). Check `docker ps` for team24-rec-8082, `docker logs team24-edge-8082 | grep fb=1`, and the watchdog."
+
+  - name: team24-model-quality
+    rules:
+      - alert: ModelDegraded
+        expr: probe_success{job="blackbox-health"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "/health has not reported \"status\": \"ok\" for 5m"
+          description: "The service is up but degraded: the model or a cold-start artifact failed to load, so it serves a fallback. `curl -s localhost:8082/health` shows the error; redeploy or roll back."
+
+      # NaN = no status-200 request in the exporter's 5 min window, so the
+      # ratio cannot be measured: that must not silence the alert. The usual
+      # causes also fire GraderSuccessRateLow or GraderNoRequests.
+      - alert: PersonalizationLow
+        expr: |
+          team24_kafka_personalization_ratio < 0.10
+            or team24_kafka_personalization_ratio != team24_kafka_personalization_ratio
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Personalization ratio {{ $value | printf \"%.2f\" }} (< 0.10, or NaN = no successful recommendations to measure) for 15m"
+          description: "Most users get the same list (model fell back to popularity or failed to load), or no status-200 recommendations were seen at all (see GraderSuccessRateLow / GraderNoRequests)."
+
+      - alert: ProfileAPIRateLimited
+        expr: |
+          sum(rate(team24_profile_fetch_total{outcome="error"}[10m]))
+            / sum(rate(team24_profile_fetch_total[10m])) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of User API profile fetches failed (> 20%) for 10m"
+          description: "Usually HTTP 429 (see the 'Profile API errors' log line): we exceed the course API rate limit and affected cold-start users get the popularity list. ColdStartPopularityOnly only fires above 50%, so this catches it earlier."
+
+      # Only for deployments that serve an external profile DB (rows > 0): the
+      # mtime gauge alone is 0 elsewhere. The refresher runs daily (09:30 UTC);
+      # 36h means it missed a day.
+      - alert: ProfileDBStale
+        expr: |
+          time() - max(team24_profile_db_mtime_seconds) > 36 * 3600
+            and max(team24_profile_db_rows) > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The cold-start profile DB was last replaced {{ $value | humanizeDuration }} ago (> 36h)"
+          description: "The daily refresh (scripts/refresh_profiles.sh, cron 09:30 UTC) did not replace profiles.sqlite, so newer users fall back to the rate-limited User API. Check `tail -n 3 <profiles dir>/refresh.log` and logs/profile_refresh.log; run `bash scripts/refresh_profiles.sh`."
+
+      - alert: ColdStartPopularityOnly
+        expr: |
+          sum(rate(team24_requests_total{route="cold_start_popular"}[15m]))
+            / sum(rate(team24_requests_total{route=~"cold_start|cold_start_popular"}[15m])) > 0.5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of cold-start requests got the plain popularity list (> 50%) for 15m"
+          description: "Normally ~10%. The User API is probably failing or slow (see the profile-fetch panel), so new users get no personalization."
+
+  # Continuous accuracy / cost / drift, computed by the Kafka exporter
+  # (monitoring/kafka_exporter/continuous.py; thresholds justified in
+  # monitoring/README.md, "Accuracy, cost and drift alerts").
+  - name: team24-accuracy-cost-drift
+    rules:
+      # Rolling hour of matured requests (W6 definition). Healthy ~0.67 on the
+      # 2026-10-25 snapshot. Fires on a 20% fall from the 24 h median, or on
+      # an absolute floor so that a long regression (which drags its own
+      # median down) cannot hide. The series is absent while fewer than 200
+      # requests matured, so quiet periods do not alert.
+      - alert: OnlineAccuracyDrop
+        expr: |
+          team24_online_accuracy{metric="hit_rate_60m"}
+              < 0.8 * quantile_over_time(0.5, team24_online_accuracy{metric="hit_rate_60m"}[24h])
+            or team24_online_accuracy{metric="hit_rate_60m"} < 0.30
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Online hit rate {{ $value | humanizePercentage }} (< 80% of its 24h median, or < 30%) for 30m"
+          description: "Share of recommendation requests whose user started a recommended movie within 60 minutes fell. Compare with the personalization and drift panels, check the model/version panel for a recent deploy or retrain, and the experiment arms (docs/m3/experimentation.md): a new arm can move it legitimately."
+
+      # Mean licence cost of the plays that started in the last hour vs the
+      # last 24 h. 1.5x means plays shifted to markedly more expensive movies
+      # (new model, a catalogue/price change, or a bad movies.jsonl).
+      - alert: LicenseCostSpike
+        expr: |
+          (sum(increase(team24_license_cost_usd_total[1h]))
+             / sum(increase(team24_license_plays_total{priced="true"}[1h])))
+            > 1.5 * (sum(increase(team24_license_cost_usd_total[24h]))
+                       / sum(increase(team24_license_plays_total{priced="true"}[24h])))
+          and sum(increase(team24_license_plays_total{priced="true"}[1h])) > 500
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Licence cost per play ${{ $value | printf \"%.3f\" }} in the last hour, > 1.5x the 24h average"
+          description: "The mean licence cost of started plays rose by half within an hour. See the cost row (cost per hour, per play, attributed share): did the recommended mix change (deploy, retrain, experiment arm) or did movies.jsonl change? LLM spend is 0 by design (no LLM is called)."
+
+      # The cost metrics are only as good as movies.jsonl: with a missing or
+      # stale table plays are counted as unpriced and LicenseCostSpike goes quiet.
+      - alert: LicenseCostBlind
+        expr: |
+          sum(increase(team24_license_plays_total{priced="false"}[1h]))
+            / sum(increase(team24_license_plays_total[1h])) > 0.5
+          and sum(increase(team24_license_plays_total[1h])) > 500
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of started plays have no licence cost (> 50%) for 30m"
+          description: "The exporter cannot price plays: movies.jsonl is missing, empty or does not cover the catalogue (MOVIES_JSONL in monitoring/.env; docker logs team24-mon-kafka-exporter). Cost panels and LicenseCostSpike are unreliable until fixed."
+
+      # Same rule as W5 (total variation >= 0.2 and above the permutation null),
+      # one hour of Kafka events against the frozen 6 h reference.
+      - alert: DataDriftDetected
+        expr: team24_drift_flag{source="kafka"} == 1
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka feature {{ $labels.feature }} drifted from the reference (total variation >= 0.2) for 30m"
+          description: "The last hour's distribution of {{ $labels.feature }} differs from the frozen reference by more than sampling noise explains. Look at the drift panel and the event mix / rating panels; if the change is real and permanent (new user population, new experiment), re-baseline (monitoring/README.md, \"Re-baseline drift\"); if a model feeds on this feature, consider retraining."

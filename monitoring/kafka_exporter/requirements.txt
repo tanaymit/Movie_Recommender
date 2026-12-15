@@ -1,0 +1,11 @@
+# Kafka exporter image only (monitoring/kafka_exporter/Dockerfile).
+kafka-python-ng==2.2.3
+prometheus-client==0.26.0
+# W5 permutation null (pipeline/quality.py); same pin as requirements.txt.
+numpy==2.5.3
+# kafka-python needs a library per codec. movielog24 is lz4 today; the course
+# may switch codecs, and one undecodable batch stalls the consumer.
+lz4==4.4.4
+zstandard==0.23.0
+python-snappy==0.7.3
+cramjam==2.11.0

@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# Data / models (keep large artifacts out of git)
+data/
+*.csv
+*.parquet
+*.pkl
+*.joblib
+*.pt
+*.h5
+
+# Secrets
+.env
+*.key
+mlip-tunnel-key
+
+# Logs
+logs/
+*.log
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Test coverage
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+coverage.json
+junit.xml
+.pytest_cache/
+
+# CI scratch data dir (TEAM24_DATA_DIR in .github/workflows/ci.yml)
+.ci-data/
+
+# Local deploy overrides
+deploy/team24.env
+
+# Monitoring stack secrets (monitoring/.env.example is the template)
+monitoring/.env
+monitoring/.movies_empty.jsonl
+
+# Local request log from `docker compose up`.
+.request-log/
+

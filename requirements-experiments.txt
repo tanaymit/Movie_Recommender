@@ -1,0 +1,8 @@
+# Snapshot parsing and decompression.
+orjson>=3.10,<4
+zstandard>=0.23,<1
+
+# Report figures (evaluation/fairness_figure.py). Analysis only -- deliberately
+# not in requirements-serving.txt: serving runs --read-only and latency-critical,
+# and must not carry a plotting stack.
+matplotlib>=3.8,<4

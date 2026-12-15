@@ -1,0 +1,27 @@
+# Keep the build context small and free of data, secrets and artifacts.
+# Model artifacts are mounted at runtime (/models), never baked in.
+.git
+.venv
+venv
+env
+data
+logs
+docs
+tests
+evaluation/results
+mlip-tunnel-key
+**/*.key
+**/.env
+**/*.pkl
+**/*.joblib
+**/*.npz
+**/*.csv
+**/*.jsonl
+**/*.parquet
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.coverage
+htmlcov
+**/.ipynb_checkpoints
+*.md

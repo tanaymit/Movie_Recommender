@@ -1,0 +1,94 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    team: team24
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Grader-side view from Kafka. The exporter shares the tunnel container's
+  # network namespace, so it is reached through that service name.
+  - job_name: kafka-exporter
+    static_configs:
+      - targets: ['kafka-tunnel:9108']
+
+  # Service internals from the recommender's own /metrics (production container
+  # team24-rec-8082 on the host). host.docker.internal is the Docker host
+  # gateway; /metrics only answers private/loopback sources, which this is.
+  # NOTE: an nginx edge proxy is being put in front of the app. The public
+  # port stays 8082 and /health stays reachable, so the targets below keep
+  # working; if /metrics moves behind the proxy (or to the app's internal
+  # port) these host.docker.internal:8082 targets may need to change.
+  - job_name: recommender
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['host.docker.internal:8082']
+        labels:
+          service: recommender
+
+  # Availability probe from our side: GET /recommend/<known user> every 30s.
+  - job_name: blackbox-recommender
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    metrics_path: /probe
+    params:
+      module: [http_recommend]
+    static_configs:
+      - targets: ['http://host.docker.internal:8082/recommend/120934']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # Model health from our side: GET /health must say "status": "ok"
+  # (ModelDegraded). Same target-may-change note as above.
+  - job_name: blackbox-health
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    metrics_path: /probe
+    params:
+      module: [http_health]
+    static_configs:
+      - targets: ['http://host.docker.internal:8082/health']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  - job_name: blackbox
+    static_configs:
+      - targets: ['blackbox:9115']
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ['alertmanager:9093']
+
+  # --- Template for further batch exporters --------------------------------
+  # (W5 drift, W6 accuracy and W7 cost are now exported by kafka-exporter above:
+  # team24_drift_*, team24_online_accuracy*, team24_license_*.)
+  # Run a small exporter (prometheus_client.start_http_server) on the host,
+  # bound to 0.0.0.0:<port> only if the firewall blocks it publicly, or better
+  # run it as a container on this compose network; then uncomment:
+  #
+  # - job_name: team24-online-eval
+  #   scrape_interval: 60s
+  #   static_configs:
+  #     - targets: ['online-eval:9200']        # compose service on this network
+  #     # - targets: ['host.docker.internal:9200']  # process on the host

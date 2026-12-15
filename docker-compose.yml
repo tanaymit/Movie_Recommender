@@ -1,0 +1,141 @@
+# Inference service on the team VM: the MANUAL / inspection path.
+#
+# Production deploys use scripts/deploy_docker.sh, which runs the same two
+# containers (an nginx edge on the public port, the app on a 127.0.0.1-only
+# port) but switches between two app ports blue/green, verifies the new app
+# first and generates the edge's popular-list fallback from it. Compose can't
+# do the switch; use this file to inspect the layout or to run a copy by hand.
+# Container names differ from the deploy script's (team24-rec-<port>,
+# team24-edge-<port>) so the two never replace each other's containers.
+#
+#   export IMAGE_TAG=$(git rev-parse --short HEAD)
+#   export MODEL_HOST_DIR=$TEAM24_DATA_DIR/models/serving/20261021T120000Z
+#   export EDGE_CONF_DIR=$HOME/.local/share/team24-edge/compose/conf
+#   docker compose up -d --build recommender            # app on 127.0.0.1:${APP_PORT:-18090}
+#   python3 deploy/edge_config.py render --out "$EDGE_CONF_DIR" \
+#       --listen ${HOST_BIND:-127.0.0.1}:${HOST_PORT:-8083} --app-port ${APP_PORT:-18090} \
+#       --popular-url http://127.0.0.1:${APP_PORT:-18090}
+#   docker compose up -d edge                           # nginx on HOST_BIND:HOST_PORT
+#   curl -s localhost:8083/health
+#
+# Defaults are a test copy (127.0.0.1:8083). Never point HOST_PORT at a port
+# the deploy script's edge already owns (8082 in production).
+#
+# IMAGE_TAG and MODEL_HOST_DIR are required: IMAGE_TAG so we never run
+# whatever happens to be tagged :latest, MODEL_HOST_DIR so Docker can't
+# silently create an empty root-owned directory and serve "degraded". Mount a
+# specific version directory, not the `current` symlink: a bind mount
+# resolves the symlink when the container is created, so swapping the
+# symlink later changes nothing until some unrelated restart picks up a
+# different model.
+services:
+  recommender:
+    build: .
+    image: team24/recommender:${IMAGE_TAG:?set IMAGE_TAG (e.g. the git short SHA; deploy_docker.sh does this)}
+    container_name: ${CONTAINER_NAME:-team24-recommender}
+    restart: unless-stopped
+    ports:
+      # Loopback only: clients reach the app through the edge.
+      - "127.0.0.1:${APP_PORT:-18090}:8082"
+    volumes:
+      # Bundle: model_b_content.pkl, cold_start.pkl, VERSION, metadata.json (optional users.jsonl).
+      - type: bind
+        source: ${MODEL_HOST_DIR:?set MODEL_HOST_DIR to a model bundle dir, e.g. <TEAM24_DATA_DIR>/models/serving/<version>}
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+      # Durable per-request log (docs/m3/experimentation.md). Read-write, and
+      # created if missing -- unlike the model mount, an empty log directory
+      # is the correct starting state rather than a silent degradation.
+      - type: bind
+        source: ${REQUEST_LOG_HOST_DIR:-./.request-log}
+        target: /request-log
+        bind:
+          create_host_path: true
+    environment:
+      REC_MODEL: ${REC_MODEL:-b}
+      MODEL_DIR: /models
+      COLD_START_MODEL_PATH: /models/cold_start.pkl
+      COLD_START_USERS_PATH: /models/users.jsonl
+      COLD_START_REQUIRED: "1"
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-16}
+      GUNICORN_KEEPALIVE: "0"
+      REQUEST_LOG_DIR: /request-log
+      # No experiment unless one is named; see serving/config.py for the rest.
+      EXPERIMENT_NAME: ${EXPERIMENT_NAME:-}
+      EXPERIMENT_VARIANTS: ${EXPERIMENT_VARIANTS:-}
+      EXPERIMENT_SALT: ${EXPERIMENT_SALT:-}
+      EXPERIMENT_SCOPE: ${EXPERIMENT_SCOPE:-all}
+    # Optional overrides (TEAM24_API_URL, COLD_START_API_URL, MODEL_VERSION);
+    # without the file, serving/config.py defaults apply (course API, live
+    # cold-start profile lookups on). See deploy/team24.env.example.
+    env_file:
+      - path: deploy/team24.env
+        required: false
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    # ~400 MB after bursts with 2 x 16 (docs/m2/serving_operations.md).
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
+    pids_limit: 256
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,urllib.request as u; r=u.urlopen('http://127.0.0.1:8082/health', timeout=2); raise SystemExit(json.load(r).get('status') != 'ok')"]
+      interval: 15s
+      timeout: 3s
+      start_period: 60s
+      retries: 3
+    # ~150 bytes per request line at 7 req/s is ~90-120 MB/day; 10 x 50 MB
+    # keeps 4+ days.
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "10"
+
+  edge:
+    # Pinned (2026-09-02 build of the 1.30 stable line); bump deliberately,
+    # together with EDGE_IMAGE in scripts/deploy_docker.sh.
+    image: nginx:1.30.4-alpine
+    container_name: ${EDGE_CONTAINER_NAME:-team24-edge}
+    # always, not unless-stopped: a stray `docker kill` (even -s HUP) marks the
+    # container manually stopped and unless-stopped then skips it after a reboot.
+    restart: always
+    # nginx owns HOST_BIND:HOST_PORT itself (see listen.conf in EDGE_CONF_DIR)
+    # and sees real client addresses, which the /metrics allow-list needs.
+    network_mode: host
+    user: "101:101"
+    entrypoint: ["nginx", "-c", "/etc/team24-edge/nginx.conf", "-g", "daemon off;"]
+    volumes:
+      - type: bind
+        source: ${EDGE_CONF_DIR:?set EDGE_CONF_DIR to a dir rendered by deploy/edge_config.py}
+        target: /etc/team24-edge
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1
+    pids_limit: 64
+    ulimits:
+      nofile: {soft: 65536, hard: 65536}
+    depends_on:
+      recommender:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${HOST_PORT:-8083}/edge-health"]
+      interval: 10s
+      timeout: 2s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
