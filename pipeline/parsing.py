@@ -80,12 +80,22 @@ Event = Union[WatchEvent, RateEvent, AccountEvent, RecommendationEvent]
 
 
 def valid_timestamp(ts):
-    """True if ts is a real calendar date/time (rejects month 13, hour 99, ...)."""
+    """True if ts is a real calendar date/time (rejects month 13, hour 99, ...).
+
+    Hour 24 is checked explicitly: Python 3.13 added support for the ISO 8601
+    end-of-day form, so fromisoformat("...T24:00:00") no longer raises, it
+    rolls to midnight the next day. The stream never means that, and silently
+    shifting an event to another date is worse than dropping it, so reject it
+    on every version rather than depend on the interpreter's.
+    """
     try:
-        datetime.fromisoformat(ts)
-        return True
+        parsed = datetime.fromisoformat(ts)
     except ValueError:
         return False
+    # A rolled-over hour 24 reaches here as 00:00 on the following day.
+    if parsed.hour == 0 and "T24:" in ts:
+        return False
+    return True
 
 
 # Count of lines whose conversion raised (e.g. a 5000-digit rating, which

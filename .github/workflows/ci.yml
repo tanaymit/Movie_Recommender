@@ -15,10 +15,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 3.12 is the version the service ran on in production. Model C's
+      # training dependency (lightfm) does not build on newer versions, and
+      # its tests skip themselves when it is absent.
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
 
+      # python-snappy needs the C library; the Kafka stream is lz4 today but
+      # the exporter decodes every codec the broker might switch to.
       - name: System packages for the Kafka codecs
         run: sudo apt-get update && sudo apt-get install -y libsnappy-dev
 
