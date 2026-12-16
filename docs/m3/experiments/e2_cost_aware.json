@@ -1,0 +1,14 @@
+{
+  "name": "e2_cost_aware",
+  "salt": "2026-11-17",
+  "variants": "control:50,cost_aware:50",
+  "scope": "known",
+  "cost_lambda": 0.2,
+  "started_at": "2026-11-17T16:15:00Z",
+  "ends_at": "2026-11-17T23:30:00Z",
+  "observation_end": "2026-11-18T00:30:00Z",
+  "primary_outcome": "license cost per attributed, priced play (pooled over model versions)",
+  "secondary_outcomes": ["request Hit@20", "ratings of watched recommendations"],
+  "stopping_rule": "fixed horizon, 7.25 h, no interim looks; stop early only for operational faults (docs/m3/experiment_e2.md)",
+  "lambda_source": "evaluation/results/m3/e2_lambda_sweep.json (validation split, chosen before launch)"
+}

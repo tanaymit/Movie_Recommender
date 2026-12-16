@@ -1,0 +1,12 @@
+{
+  "version": "m1-prod-e204089",
+  "description": "Offline baseline for the hand-assembled M1 production bundle, which ships no metadata.json. Read by scripts/retrain_and_deploy.sh when /health reports this model_version.",
+  "evaluation": {
+    "accuracy": {"ndcg@20": 0.4625675744111392}
+  },
+  "provenance": {
+    "source": "evaluation/results/comparison.json, results['Content-Based (TF-IDF)'] (Model B)",
+    "split": "time split with cutoff 2026-09-28 09:24:28 (comparison.json 'split')",
+    "note": "A same-split re-evaluation of the live bundle (evaluation/results/m2/retrain_gate_2026-10-25.json) gave 0.46266; the two differ by 1e-4."
+  }
+}

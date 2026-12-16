@@ -1,0 +1,189 @@
+{
+  "experiment": "e2_cost_aware",
+  "start": "2026-11-17T16:15:00Z",
+  "end": "2026-11-17T23:30:00Z",
+  "observation_end": "2026-11-18T00:30:00Z",
+  "strata": {
+    "pooled": {
+      "hit_at_20": {
+        "control": {
+          "users": 34883,
+          "denominator": 40568.0,
+          "value": 0.6664612502464997
+        },
+        "cost_aware": {
+          "users": 34935,
+          "denominator": 40591.0,
+          "value": 0.6519918208469858
+        },
+        "difference": -0.0144694293995139,
+        "ci95": [
+          -0.020928704317433728,
+          -0.007809155854634429
+        ],
+        "p_value": 1.7198507121390562e-05,
+        "test": "two-sided normal test with user-cluster delta SE; user-cluster bootstrap CI",
+        "bootstrap_samples": 2000
+      },
+      "license_cost_per_play": {
+        "control": {
+          "users": 34883,
+          "denominator": 27063.0,
+          "value": 0.3467944989632856
+        },
+        "cost_aware": {
+          "users": 34935,
+          "denominator": 26489.0,
+          "value": 0.32655675544313867
+        },
+        "difference": -0.020237743520146956,
+        "ci95": [
+          -0.021741700525550474,
+          -0.018755855615919054
+        ],
+        "p_value": 9.105724597144673e-159,
+        "test": "two-sided normal test with user-cluster delta SE; user-cluster bootstrap CI",
+        "bootstrap_samples": 2000
+      },
+      "rating_of_watched_recommendations": {
+        "control": {
+          "users": 34883,
+          "denominator": 304.0,
+          "value": 8.082236842105264
+        },
+        "cost_aware": {
+          "users": 34935,
+          "denominator": 324.0,
+          "value": 8.126543209876543
+        },
+        "difference": 0.04430636777127894,
+        "ci95": [
+          -0.18989731667967166,
+          0.25938040994215816
+        ],
+        "p_value": 0.6993555359645683,
+        "test": "two-sided normal test with user-cluster delta SE; user-cluster bootstrap CI",
+        "bootstrap_samples": 2000
+      },
+      "counts": {
+        "control": {
+          "requests": 40568,
+          "plays": 27063,
+          "cost_sum": 9385.299525443543,
+          "priced_plays": 27063,
+          "hits": 27037,
+          "rating_sum": 2457.0,
+          "ratings": 304
+        },
+        "cost_aware": {
+          "requests": 40591,
+          "plays": 26489,
+          "cost_sum": 8650.161894933937,
+          "priced_plays": 26489,
+          "hits": 26465,
+          "rating_sum": 2633.0,
+          "ratings": 324
+        }
+      }
+    },
+    "20261117T144351Z": {
+      "hit_at_20": {
+        "control": {
+          "users": 34883,
+          "denominator": 40568.0,
+          "value": 0.6664612502464997
+        },
+        "cost_aware": {
+          "users": 34935,
+          "denominator": 40591.0,
+          "value": 0.6519918208469858
+        },
+        "difference": -0.0144694293995139,
+        "ci95": [
+          -0.020928704317433728,
+          -0.007809155854634429
+        ],
+        "p_value": 1.7198507121390562e-05,
+        "test": "two-sided normal test with user-cluster delta SE; user-cluster bootstrap CI",
+        "bootstrap_samples": 2000
+      },
+      "license_cost_per_play": {
+        "control": {
+          "users": 34883,
+          "denominator": 27063.0,
+          "value": 0.3467944989632856
+        },
+        "cost_aware": {
+          "users": 34935,
+          "denominator": 26489.0,
+          "value": 0.32655675544313867
+        },
+        "difference": -0.020237743520146956,
+        "ci95": [
+          -0.021741700525550474,
+          -0.018755855615919054
+        ],
+        "p_value": 9.105724597144673e-159,
+        "test": "two-sided normal test with user-cluster delta SE; user-cluster bootstrap CI",
+        "bootstrap_samples": 2000
+      },
+      "rating_of_watched_recommendations": {
+        "control": {
+          "users": 34883,
+          "denominator": 304.0,
+          "value": 8.082236842105264
+        },
+        "cost_aware": {
+          "users": 34935,
+          "denominator": 324.0,
+          "value": 8.126543209876543
+        },
+        "difference": 0.04430636777127894,
+        "ci95": [
+          -0.18989731667967166,
+          0.25938040994215816
+        ],
+        "p_value": 0.6993555359645683,
+        "test": "two-sided normal test with user-cluster delta SE; user-cluster bootstrap CI",
+        "bootstrap_samples": 2000
+      },
+      "counts": {
+        "control": {
+          "requests": 40568,
+          "plays": 27063,
+          "cost_sum": 9385.299525443543,
+          "priced_plays": 27063,
+          "hits": 27037,
+          "rating_sum": 2457.0,
+          "ratings": 304
+        },
+        "cost_aware": {
+          "requests": 40591,
+          "plays": 26489,
+          "cost_sum": 8650.161894933937,
+          "priced_plays": 26489,
+          "hits": 26465,
+          "rating_sum": 2633.0,
+          "ratings": 324
+        }
+      }
+    }
+  },
+  "stats": {
+    "outcome_rows": 11083197
+  },
+  "inputs": [
+    {
+      "name": "e2_snapshot.jsonl.gz",
+      "bytes": 913461680,
+      "sha256": "dc19bdfe4449461a3336a49f30b6b14613e4d9ecb5a462973508768ef8d80abd"
+    }
+  ],
+  "method": "Logged exposures; latest request attribution; 60 min; played recommendations only for ratings; user-cluster inference.",
+  "limitations": [
+    "Requires verified Kafka coverage through observation_end.",
+    "Request log records app responses; edge fallback can differ.",
+    "Ratings are self-selected; absent ratings are not zero.",
+    "Per-version tests are exploratory; pooled cost is primary."
+  ]
+}

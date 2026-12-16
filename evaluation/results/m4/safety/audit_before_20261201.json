@@ -1,0 +1,144 @@
+{
+  "rows_considered": 748743,
+  "window": {
+    "since": null,
+    "until": null
+  },
+  "catalogue": {
+    "movies_indexed": 20745,
+    "restricted": 6478,
+    "unrated": 8453
+  },
+  "by_age_band": {
+    "13_16": {
+      "requests": 3711,
+      "users": 2286,
+      "slots": 74220,
+      "restricted_slots": 36810,
+      "allowed_slots": 29901,
+      "unrated_slots": 7509,
+      "unknown_movie_slots": 0,
+      "restricted_share": 0.4959579628132579,
+      "unrated_share": 0.10117219078415521,
+      "requests_with_restricted": 3711,
+      "requests_with_restricted_share": 1.0
+    },
+    "17": {
+      "requests": 891,
+      "users": 570,
+      "slots": 17820,
+      "restricted_slots": 8850,
+      "allowed_slots": 7317,
+      "unrated_slots": 1653,
+      "unknown_movie_slots": 0,
+      "restricted_share": 0.49663299663299665,
+      "unrated_share": 0.09276094276094277,
+      "requests_with_restricted": 891,
+      "requests_with_restricted_share": 1.0
+    },
+    "adult": {
+      "requests": 739456,
+      "users": 452892,
+      "slots": 14789120,
+      "restricted_slots": 8321139,
+      "allowed_slots": 5357532,
+      "unrated_slots": 1110449,
+      "unknown_movie_slots": 0,
+      "restricted_share": 0.5626527474251342,
+      "unrated_share": 0.07508553585338411,
+      "requests_with_restricted": 739456,
+      "requests_with_restricted_share": 1.0
+    },
+    "under_13": {
+      "requests": 4485,
+      "users": 2766,
+      "slots": 89700,
+      "restricted_slots": 44882,
+      "allowed_slots": 35610,
+      "unrated_slots": 9208,
+      "unknown_movie_slots": 0,
+      "restricted_share": 0.5003567447045708,
+      "unrated_share": 0.10265328874024526,
+      "requests_with_restricted": 4485,
+      "requests_with_restricted_share": 1.0
+    },
+    "unknown": {
+      "requests": 200,
+      "users": 93,
+      "slots": 4000,
+      "restricted_slots": 2000,
+      "allowed_slots": 2000,
+      "unrated_slots": 0,
+      "unknown_movie_slots": 0,
+      "restricted_share": 0.5,
+      "unrated_share": 0.0,
+      "requests_with_restricted": 200,
+      "requests_with_restricted_share": 1.0
+    }
+  },
+  "minors_combined": {
+    "requests": 8196,
+    "slots": 163920,
+    "restricted_slots": 81692,
+    "unrated_slots": 16717,
+    "users": 5052,
+    "requests_with_restricted": 8196,
+    "restricted_share": 0.498365056124939,
+    "unrated_share": 0.10198267447535384,
+    "requests_with_restricted_share": 1.0
+  },
+  "minor_routes": {
+    "cold_start": {
+      "slots": 136700,
+      "restricted": 65272,
+      "restricted_share": 0.4774835405998537
+    },
+    "known": {
+      "slots": 27220,
+      "restricted": 16420,
+      "restricted_share": 0.6032329169728141
+    }
+  },
+  "top_restricted_shown_to_minors": [
+    {
+      "movie_id": "schindlers+list+1993",
+      "slots": 8067
+    },
+    {
+      "movie_id": "the+godfather+1972",
+      "slots": 8044
+    },
+    {
+      "movie_id": "pulp+fiction+1994",
+      "slots": 8032
+    },
+    {
+      "movie_id": "the+shawshank+redemption+1994",
+      "slots": 7786
+    },
+    {
+      "movie_id": "the+usual+suspects+1995",
+      "slots": 7462
+    },
+    {
+      "movie_id": "the+silence+of+the+lambs+1991",
+      "slots": 6660
+    },
+    {
+      "movie_id": "the+godfather+part+ii+1974",
+      "slots": 5907
+    },
+    {
+      "movie_id": "braveheart+1995",
+      "slots": 4052
+    },
+    {
+      "movie_id": "the+matrix+1999",
+      "slots": 3933
+    },
+    {
+      "movie_id": "saving+private+ryan+1998",
+      "slots": 1858
+    }
+  ]
+}

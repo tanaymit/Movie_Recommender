@@ -1,0 +1,198 @@
+{
+  "results": {
+    "Popularity Baseline": {
+      "key": "popularity",
+      "accuracy": {
+        "ndcg@20": 0.4578295488913963,
+        "hit_rate@20": 0.7115808661394173,
+        "precision@20": 0.03736071502072737,
+        "num_users_evaluated": 34013.0
+      },
+      "segments": {
+        "cold_start": {
+          "ndcg@20": 0.5101541271574593,
+          "hit_rate@20": 0.7645264763106694,
+          "num_users": 19017
+        },
+        "light": {
+          "ndcg@20": 0.39624117083238725,
+          "hit_rate@20": 0.6514320536258379,
+          "num_users": 14769
+        },
+        "heavy": {
+          "ndcg@20": 0.08136369280234948,
+          "hit_rate@20": 0.1894273127753304,
+          "num_users": 227
+        }
+      },
+      "beyond_accuracy": {
+        "coverage@20": 0.0013090718680455558,
+        "distinct_items_recommended": 20,
+        "personalization": 0.0
+      },
+      "training": {
+        "training_time_median_s": 0.06689739227294922,
+        "training_time_mean_s": 0.06500482559204102,
+        "training_time_std_s": 0.0031148848806962486,
+        "num_runs": 3.0
+      },
+      "inference": {
+        "latency_p50_ms": 0.000476837158203125,
+        "latency_p95_ms": 0.0007152557373046875,
+        "latency_mean_ms": 0.0004572868347167969,
+        "throughput_req_per_s": 1212226.5895953758,
+        "num_requests": 500.0
+      },
+      "size_mb": 0.004741668701171875
+    },
+    "Collaborative Filtering (ALS)": {
+      "key": "a",
+      "accuracy": {
+        "ndcg@20": 0.2981027308199412,
+        "hit_rate@20": 0.4677917266927351,
+        "precision@20": 0.024375973892335284,
+        "num_users_evaluated": 34013.0
+      },
+      "segments": {
+        "cold_start": {
+          "ndcg@20": 0.5101541271574593,
+          "hit_rate@20": 0.7645264763106694,
+          "num_users": 19017
+        },
+        "light": {
+          "ndcg@20": 0.0289120933527583,
+          "hit_rate@20": 0.09045974676687657,
+          "num_users": 14769
+        },
+        "heavy": {
+          "ndcg@20": 0.04742044272409748,
+          "hit_rate@20": 0.15859030837004406,
+          "num_users": 227
+        }
+      },
+      "beyond_accuracy": {
+        "coverage@20": 0.023694200811624558,
+        "distinct_items_recommended": 362,
+        "personalization": 0.7717425536571898
+      },
+      "training": {
+        "training_time_median_s": 10.51136827468872,
+        "training_time_mean_s": 10.530593077341715,
+        "training_time_std_s": 0.0407886110277153,
+        "num_runs": 3.0
+      },
+      "inference": {
+        "latency_p50_ms": 0.29659271240234375,
+        "latency_p95_ms": 0.32497644424438477,
+        "latency_mean_ms": 0.1781301498413086,
+        "throughput_req_per_s": 5586.133966933123,
+        "num_requests": 500.0
+      },
+      "size_mb": 41.06339168548584
+    },
+    "Content-Based (TF-IDF)": {
+      "key": "b",
+      "accuracy": {
+        "ndcg@20": 0.4625675744111392,
+        "hit_rate@20": 0.7090818216564255,
+        "precision@20": 0.03723135271807838,
+        "num_users_evaluated": 34013.0
+      },
+      "segments": {
+        "cold_start": {
+          "ndcg@20": 0.5099900275319937,
+          "hit_rate@20": 0.7645790608403008,
+          "num_users": 19017
+        },
+        "light": {
+          "ndcg@20": 0.40721039733697834,
+          "hit_rate@20": 0.6454736271920916,
+          "num_users": 14769
+        },
+        "heavy": {
+          "ndcg@20": 0.09136650484721444,
+          "hit_rate@20": 0.19823788546255505,
+          "num_users": 227
+        }
+      },
+      "beyond_accuracy": {
+        "coverage@20": 0.013357843137254901,
+        "distinct_items_recommended": 218,
+        "personalization": 0.48701117350330225
+      },
+      "training": {
+        "training_time_median_s": 2.2242448329925537,
+        "training_time_mean_s": 2.188911040623983,
+        "training_time_std_s": 0.05793533743575018,
+        "num_runs": 3.0
+      },
+      "inference": {
+        "latency_p50_ms": 1.8943548202514648,
+        "latency_p95_ms": 2.5322437286376953,
+        "latency_mean_ms": 1.5634517669677734,
+        "throughput_req_per_s": 639.1460627859873,
+        "num_requests": 500.0
+      },
+      "size_mb": 94.38640785217285
+    },
+    "Hybrid MF (LightFM)": {
+      "key": "c",
+      "accuracy": {
+        "ndcg@20": 0.47204486396027984,
+        "hit_rate@20": 0.7128744891659071,
+        "precision@20": 0.03741216593655367,
+        "num_users_evaluated": 34013.0
+      },
+      "segments": {
+        "cold_start": {
+          "ndcg@20": 0.5099063854342772,
+          "hit_rate@20": 0.7642635536625125,
+          "num_users": 19017
+        },
+        "light": {
+          "ndcg@20": 0.42913937500737165,
+          "hit_rate@20": 0.6549529419730516,
+          "num_users": 14769
+        },
+        "heavy": {
+          "ndcg@20": 0.09168632860561239,
+          "hit_rate@20": 0.1762114537444934,
+          "num_users": 227
+        }
+      },
+      "beyond_accuracy": {
+        "coverage@20": 0.003665401230527556,
+        "distinct_items_recommended": 56,
+        "personalization": 0.3685092435719558
+      },
+      "training": {
+        "training_time_median_s": 29.75081515312195,
+        "training_time_mean_s": 30.943355719248455,
+        "training_time_std_s": 2.8153894424424033,
+        "num_runs": 3.0
+      },
+      "inference": {
+        "latency_p50_ms": 0.4572868347167969,
+        "latency_p95_ms": 1.4288544654846191,
+        "latency_mean_ms": 0.605313777923584,
+        "throughput_req_per_s": 1649.431864210552,
+        "num_requests": 500.0
+      },
+      "size_mb": 54.17517280578613
+    }
+  },
+  "split": {
+    "cutoff_time": "2026-09-28 09:24:28",
+    "train_ratings": 161362,
+    "train_watches": 220461,
+    "test_ratings": 38211,
+    "evaluable_test_users": 34013,
+    "segments": {
+      "cold_start": 19017,
+      "light": 14769,
+      "heavy": 227
+    },
+    "rating_relevant_threshold": 6,
+    "watch_relevant_minutes": 30
+  }
+}

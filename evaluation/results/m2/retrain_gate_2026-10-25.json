@@ -1,0 +1,31 @@
+{
+  "run": {
+    "date": "2026-10-25",
+    "command": "bash scripts/retrain_and_deploy.sh --dry-run --skip-ingest --model b",
+    "wall_clock_seconds": 168
+  },
+  "baseline": {
+    "source": "shared-data/models/evaluations/m1-prod-e204089.json",
+    "why_sidecar": "The live bundle predates the promote step and ships no metadata.json, so the gate falls back to a sidecar evaluation recorded for that version.",
+    "version": "m1-prod-e204089",
+    "ndcg@20": 0.46265704690615217
+  },
+  "candidate": {
+    "version": "20261025T225405Z",
+    "ndcg@20": 0.4626494702054192,
+    "hit_rate@20": 0.7085820127598271,
+    "segments": {
+      "cold_start": 0.5100150285540487,
+      "light": 0.4073797261767031,
+      "heavy": 0.09052623868217237
+    }
+  },
+  "gate": {
+    "threshold_max_ndcg_drop": 0.02,
+    "drop": 8e-06,
+    "verdict": "PASS",
+    "log_line": "[22:55:36] offline gate: PASS (live 0.4626570 -> new 0.4626495, drop +0.0000, allowed 0.02)"
+  },
+  "outcome": "Gate fired against a real live baseline and passed; a versioned bundle was built and --dry-run stopped before deploying, so production was untouched.",
+  "note": "The retrained model reproduces the live model to within 1e-5 NDCG on the same split, which is the reproducibility check the gate exists to protect."
+}

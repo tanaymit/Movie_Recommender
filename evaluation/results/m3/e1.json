@@ -1,0 +1,267 @@
+{
+  "experiment": "e1_cold_start",
+  "control": "no_self_description",
+  "treatments": [
+    "self_description"
+  ],
+  "arms": {
+    "no_self_description": {
+      "users_enrolled": 68248,
+      "eligible_requests": 106623,
+      "hit_requests": 72978,
+      "hit_at_20": 0.6844489462873864
+    },
+    "self_description": {
+      "users_enrolled": 269876,
+      "eligible_requests": 418178,
+      "hit_requests": 276637,
+      "hit_at_20": 0.6615293009197041
+    }
+  },
+  "comparisons": {
+    "self_description_vs_no_self_description": {
+      "hit_at_20": {
+        "no_self_description": {
+          "hits": 72978,
+          "n": 106623,
+          "rate": 0.6844489462873864
+        },
+        "self_description": {
+          "hits": 276637,
+          "n": 418178,
+          "rate": 0.6615293009197041
+        },
+        "difference": -0.022919645367682318,
+        "relative_difference": -0.033486274603831176,
+        "ci95": [
+          -0.02605629836648685,
+          -0.019782992368877785
+        ],
+        "z": -14.166629406063286,
+        "p_value": 1.4740772202196218e-45,
+        "test": "two-proportion z-test, two-sided; pooled SE for z, unpooled for the CI"
+      },
+      "rating": {
+        "no_self_description": {
+          "n": 51783,
+          "mean": 8.754919568198057,
+          "median": 9.0,
+          "min": 1.0,
+          "max": 10.0
+        },
+        "self_description": {
+          "n": 196924,
+          "mean": 8.757810119640064,
+          "median": 9.0,
+          "min": 1.0,
+          "max": 10.0
+        },
+        "mann_whitney": {
+          "u": 5089044919.5,
+          "p_value": 0.4917527754657576,
+          "test": "Mann-Whitney U, two-sided (ratings and costs are skewed and bounded, so a t-test's normality assumption does not hold)"
+        },
+        "bootstrap": {
+          "mean_difference": 0.0028905514420074496,
+          "ci95": [
+            -0.008638307988422512,
+            0.014266859764624584
+          ],
+          "samples": 10000,
+          "seed": 0
+        }
+      },
+      "license_cost_per_play": {
+        "no_self_description": {
+          "n": 78595,
+          "mean": 0.36297331178209813,
+          "median": 0.346,
+          "min": 0.007587693,
+          "max": 0.7
+        },
+        "self_description": {
+          "n": 295380,
+          "mean": 0.35505624163279875,
+          "median": 0.346,
+          "min": 0.001,
+          "max": 0.8
+        },
+        "mann_whitney": {
+          "u": 12158438717.0,
+          "p_value": 2.9304079322839093e-99,
+          "test": "Mann-Whitney U, two-sided (ratings and costs are skewed and bounded, so a t-test's normality assumption does not hold)"
+        },
+        "bootstrap": {
+          "mean_difference": -0.007917070149299377,
+          "ci95": [
+            -0.00831186170242292,
+            -0.007518368626202946
+          ],
+          "samples": 10000,
+          "seed": 0
+        }
+      }
+    }
+  },
+  "per_arm_detail": {
+    "no_self_description": {
+      "users_enrolled": 68248,
+      "hit": {
+        "metric": "online_hit_at_20",
+        "value": 0.6844489462873864,
+        "counts": {
+          "requests_in_period": 111623,
+          "failed_or_invalid_requests": 2637,
+          "successful_requests": 108986,
+          "ambiguous_requests": 0,
+          "right_censored_requests": 2363,
+          "eligible_requests": 106623,
+          "requests_with_any_watch_start": 106498,
+          "hit_requests": 72978
+        },
+        "eligible_users": 67126,
+        "users_with_hits": 52464,
+        "recommendation_lengths": {
+          "20": 106623
+        },
+        "ingestion": {
+          "lines": 112800000,
+          "duplicate_watch_starts": 0,
+          "duplicate_requests": 0,
+          "invalid_lines": 61246
+        },
+        "settings": {
+          "window_minutes": 60.0,
+          "watch_start_minute": 1,
+          "server_filter": null,
+          "servers_observed": [
+            "17645-team24.isri.cmu.edu:8082"
+          ],
+          "request_start": "2026-11-15T04:51:30",
+          "observation_end": "2026-11-16T05:51:30",
+          "end_source": "explicit",
+          "stray_gap_hours": 24.0,
+          "attribution": "latest request; strict later watch; stop at next request",
+          "complete_window_required": true,
+          "ties": "exclude",
+          "users_filtered": 68248
+        },
+        "segments": {
+          "status": "not_available_without_request_time_model_route"
+        },
+        "inputs": [
+          {
+            "name": "e1-window-snapshot.jsonl.gz",
+            "bytes": 1877796682,
+            "sha256": "5dda51256fdcd94dcaeed1ad61d6d50b19637b676f49bedfde6299b50993e4d0"
+          }
+        ],
+        "limitations": [
+          "Viewing is implicit feedback, not a causal effect or a rating.",
+          "Minute-start requests are a play-start proxy; retries at different times may repeat.",
+          "Snapshot completeness and deployed model version must be verified separately.",
+          "Offline and online populations and labels differ; scores are not directly comparable."
+        ]
+      }
+    },
+    "self_description": {
+      "users_enrolled": 269876,
+      "hit": {
+        "metric": "online_hit_at_20",
+        "value": 0.6615293009197041,
+        "counts": {
+          "requests_in_period": 440010,
+          "failed_or_invalid_requests": 12672,
+          "successful_requests": 427338,
+          "ambiguous_requests": 0,
+          "right_censored_requests": 9160,
+          "eligible_requests": 418178,
+          "requests_with_any_watch_start": 417612,
+          "hit_requests": 276637
+        },
+        "eligible_users": 264448,
+        "users_with_hits": 201552,
+        "recommendation_lengths": {
+          "20": 418178
+        },
+        "ingestion": {
+          "lines": 112800000,
+          "duplicate_watch_starts": 0,
+          "duplicate_requests": 0,
+          "invalid_lines": 61246
+        },
+        "settings": {
+          "window_minutes": 60.0,
+          "watch_start_minute": 1,
+          "server_filter": null,
+          "servers_observed": [
+            "17645-team24.isri.cmu.edu:8082"
+          ],
+          "request_start": "2026-11-15T04:51:30",
+          "observation_end": "2026-11-16T05:51:30",
+          "end_source": "explicit",
+          "stray_gap_hours": 24.0,
+          "attribution": "latest request; strict later watch; stop at next request",
+          "complete_window_required": true,
+          "ties": "exclude",
+          "users_filtered": 269876
+        },
+        "segments": {
+          "status": "not_available_without_request_time_model_route"
+        },
+        "inputs": [
+          {
+            "name": "e1-window-snapshot.jsonl.gz",
+            "bytes": 1877796682,
+            "sha256": "5dda51256fdcd94dcaeed1ad61d6d50b19637b676f49bedfde6299b50993e4d0"
+          }
+        ],
+        "limitations": [
+          "Viewing is implicit feedback, not a causal effect or a rating.",
+          "Minute-start requests are a play-start proxy; retries at different times may repeat.",
+          "Snapshot completeness and deployed model version must be verified separately.",
+          "Offline and online populations and labels differ; scores are not directly comparable."
+        ]
+      }
+    }
+  },
+  "secondary_counts": {
+    "lines": 112800000,
+    "attributed_ratings": 248707,
+    "attributed_plays": 378227,
+    "plays_without_a_price": 4252
+  },
+  "request_log": {
+    "counts": {
+      "rows": 748682,
+      "rows_not_enrolled": 204380,
+      "enrolled_rows": 544302,
+      "enrolled_users": 338124
+    },
+    "first_row": "2026-11-15T04:51:30.231+00:00",
+    "last_row": "2026-11-16T04:51:29.314+00:00",
+    "files": [
+      "requests-e1-window.jsonl"
+    ]
+  },
+  "settings": {
+    "window_minutes": 60.0,
+    "rating_window_hours": 24.0,
+    "analysis": "intention-to-treat: a user is counted in the arm they were assigned, including requests where the treatment could not be applied (for example a profile that never arrived)",
+    "stopping_rule": "fixed horizon; this tool has no interim-significance mode",
+    "priced_movies": 7334
+  },
+  "inputs": [
+    {
+      "name": "e1-window-snapshot.jsonl.gz",
+      "bytes": 1877796682,
+      "sha256": "5dda51256fdcd94dcaeed1ad61d6d50b19637b676f49bedfde6299b50993e4d0"
+    }
+  ],
+  "limitations": [
+    "Watch starts are implicit feedback, not a causal measure of satisfaction.",
+    "Ratings are sparse and self-selected; absence is not dissatisfaction.",
+    "Requests the nginx edge answered itself never reach the request log, so enrolment slightly under-counts when the service is busiest.",
+    "Licence costs come from the cached Movie API; unpriced plays are excluded rather than treated as free."
+  ]
+}

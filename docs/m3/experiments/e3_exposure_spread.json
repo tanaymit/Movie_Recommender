@@ -1,0 +1,35 @@
+{
+  "name": "e3_exposure_spread",
+  "salt": "2026-12-02",
+  "variants": "control:50,diversified:50",
+  "scope": "all",
+  "diversify_keep": 3,
+  "started_at": "2026-12-03T00:53:54Z",
+  "ends_at": "2026-12-04T01:30:00Z",
+  "primary_outcome": "share of delivered recommendation slots taken by the 20 most-recommended titles (R2), per arm",
+  "secondary_outcomes": [
+    "exposure Gini per arm",
+    "request Hit@20 overall and per protected group (the side effect)"
+  ],
+  "stopping_rule": "fixed horizon, 24 h, no interim looks; stop early only for an operational fault (docs/m4/fairness_r2.md)",
+  "keep_source": "evaluation/results/m4/fairness/keep_sweep.json -- swept against the live model before launch; keep=3 gives 36.9 % top-20 share, the closest setting to the 35 % requirement that still preserves the three best-ranked titles",
+  "registry_note": "Lives under docs/m3/experiments/ because that is scripts/retrain_guard.py's DEFAULT_REGISTRY. The guard reads it to refuse (or carry) a nightly retrain deploy while this experiment is live; moving it would silently disarm that protection.",
+  "deployed": {
+    "commit": "12646a8",
+    "image": "team24/recommender:12646a8",
+    "method": "in-place container swap on 127.0.0.1:18082 (swap_e3.sh), not scripts/deploy_docker.sh",
+    "swap_window": "2026-12-03T00:53:45Z stop, healthy 00:53:54Z",
+    "edge_impact": "400/400 probes of /recommend returned 200 across the swap; /health, which has no edge fallback by design, returned 502 for 41 probes (~8 s)",
+    "first_live_check": {
+      "at": "2026-12-03T00:57Z",
+      "e3_requests": 2355,
+      "users_control": 1179,
+      "users_diversified": 1158,
+      "user_overlap": 0,
+      "top20_share_control": 0.766,
+      "top20_share_diversified": 0.368,
+      "distinct_titles_control": 341,
+      "distinct_titles_diversified": 676
+    }
+  }
+}

@@ -64,6 +64,7 @@ Python, Flask, gunicorn, scikit-learn, NumPy/SciPy, Kafka, Docker, nginx, Promet
 | `monitoring/` | Prometheus, Alertmanager, Grafana, and a Kafka metrics exporter |
 | `scripts/` | Retrain-and-deploy, blue/green deploy, data fetch, operational drills |
 | `tests/` | ~1000 tests |
+| `docs/m3/experiments/` | Pre-registered experiment definitions, read by the retrain guard |
 
 ## Running it
 

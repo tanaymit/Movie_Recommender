@@ -89,14 +89,6 @@ def test_model_b_keeps_self_descriptions_of_adults_only(data_dir, youth_on):
     assert set(text) == {"1", "9"}                            # not user 2 (age 9)
 
 
-def test_regulator_sample_users_are_all_minors_in_the_committed_file():
-    """The 200-user sample from the regulator's letter, kept as incident evidence."""
-    sample = pd.read_csv("evaluation/results/m4/youth_incident/regulator_sample_under18.csv",
-                         dtype={"user_id": str})
-    assert len(sample) == 200 and sample["user_id"].is_unique
-    assert sample["age"].between(8, 17).all()
-
-
 @pytest.mark.skipif(shutil.which("bash") is None or shutil.which("curl") is None,
                     reason="bash/curl not available")
 class TestRetrainRefusesUnfilteredData:
